@@ -103,8 +103,8 @@ TEST(thread_pool_test, destructor_runs_shutdown)
 
 TEST(thread_pool_test, default_thread_pool_is_singleton)
 {
-  auto &a = http::details::default_thread_pool();
-  auto &b = http::details::default_thread_pool();
+  auto &a = http::details::thread_pool::get_instance();
+  auto &b = http::details::thread_pool::get_instance();
   EXPECT_EQ(&a, &b);
 }
 

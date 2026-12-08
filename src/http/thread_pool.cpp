@@ -60,7 +60,7 @@ struct thread_pool::shard final
 
 thread_pool::thread_pool(size_t size)
 {
-  size = std::clamp(size, 1ull, max_thread_pool_size);
+  size = std::clamp(size, std::size_t { 1 }, max_thread_pool_size);
   m_shards.reserve(size);
   for (std::size_t i = 0; i < size; ++i)
     m_shards.push_back(std::make_unique<shard>());
@@ -110,16 +110,6 @@ void thread_pool::shutdown() noexcept
     if (shard->thread.joinable())
       shard->thread.join();
   }
-}
-
-// ---------------------------------------------------------------------------
-// http::details::default_thread_pool
-// ---------------------------------------------------------------------------
-
-thread_pool &default_thread_pool()
-{
-  static thread_pool instance;
-  return instance;
 }
 
 } // namespace http::details

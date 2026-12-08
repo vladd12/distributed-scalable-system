@@ -59,6 +59,7 @@ target_link_libraries(dss_core
 
 set(DSS_UTILS_DIR "${DSS_SOURCES_DIR}/utils")
 set(DSS_UTILS_SOURCES
+  "${DSS_UTILS_DIR}/singleton.hpp"
   "${DSS_UTILS_DIR}/strings.hpp"
   "${DSS_UTILS_DIR}/strings.cpp"
 )

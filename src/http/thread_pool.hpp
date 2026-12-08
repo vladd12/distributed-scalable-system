@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utils/singleton.hpp>
+//
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
 //
@@ -20,15 +22,19 @@ namespace asio = boost::asio;
 [[nodiscard]] std::size_t detect_shard_count() noexcept;
 
 /// @brief   Fixed-size pool of io_contexts, one per worker thread.
-/// @details The number of shards equals std::thread::hardware_concurrency()
-///          (with a fallback of 4 if the platform reports 0). Each shard has
-///          its own io_context serviced by a dedicated thread; components are
-///          distributed across shards via next_shard().
+/// @details The number of shards equals std::thread::hardware_concurrency(),
+///          clamped to [4, 32]. Pass explicit @p size to override (only
+///          recommended for tests).
 /// @note    Not copyable, not movable.
 /// @note    shutdown() blocks until all worker threads have joined. Pending
-///          handlers that never complete will block shutdown() indefinitely —
+///          handlers that never complete will block shutdown() indefinitely -
 ///          drain all components before shutting the pool down.
-class thread_pool final
+/// @note    NOT a true singleton: the class can be instantiated multiple
+///          times. `get_instance()` returns the process-wide instance;
+///          constructing a local thread_pool spawns **additional** worker
+///          threads with their own io_contexts. Use local instances only
+///          in tests; in production use `thread_pool::get_instance()`.
+class thread_pool final : public utils::singleton<thread_pool>
 {
 public:
   /// @brief Constructs the pool, auto-detecting the shard count.
@@ -68,12 +74,5 @@ private:
   /// @brief For integration testing purposes only.
   friend struct thread_pool_test_access;
 };
-
-/// @brief   Returns the process-wide default pool.
-/// @details Meyer's singleton, constructed lazily on first call. Guarantees
-///          the pool outlives any component (server/client) constructed in the
-///          main scope that uses it. Call shutdown() explicitly from main()
-///          before exit if you need deterministic drain.
-[[nodiscard]] thread_pool &default_thread_pool();
 
 } // namespace http::details
