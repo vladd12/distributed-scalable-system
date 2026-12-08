@@ -1,16 +1,30 @@
 #include "http/thread_pool.hpp"
 
-namespace http::details
-{
+#include <algorithm> // std::clamp
 
 namespace
 {
-  [[nodiscard]] inline std::size_t detect_shard_count() noexcept
-  {
-    const auto hc = std::thread::hardware_concurrency();
-    return (hc == 0) ? 4u : static_cast<std::size_t>(hc);
-  }
+constexpr inline std::size_t min_thread_pool_size = 4ull;
+constexpr inline std::size_t max_thread_pool_size = 32ull;
 } // namespace
+
+namespace http::details
+{
+
+// ---------------------------------------------------------------------------
+// http::details::detect_shard_count
+// ---------------------------------------------------------------------------
+
+std::size_t detect_shard_count() noexcept
+{
+  const std::size_t hc = static_cast<std::size_t>(std::thread::hardware_concurrency());
+  if (hc < min_thread_pool_size)
+    return min_thread_pool_size;
+  else if (hc > max_thread_pool_size)
+    return max_thread_pool_size;
+  else
+    return hc;
+}
 
 // ---------------------------------------------------------------------------
 // http::details::thread_pool::shard
@@ -44,11 +58,11 @@ struct thread_pool::shard final
 // http::details::thread_pool
 // ---------------------------------------------------------------------------
 
-thread_pool::thread_pool()
+thread_pool::thread_pool(size_t size)
 {
-  const auto n = detect_shard_count();
-  m_shards.reserve(n);
-  for (std::size_t i = 0; i < n; ++i)
+  size = std::clamp(size, 1ull, max_thread_pool_size);
+  m_shards.reserve(size);
+  for (std::size_t i = 0; i < size; ++i)
     m_shards.push_back(std::make_unique<shard>());
 
   {
@@ -88,11 +102,14 @@ void thread_pool::shutdown() noexcept
 
   // Reset work guards so each io_context::run() returns once its pending
   // handlers complete, then join the worker threads.
-  for (auto &s : m_shards)
-    s->guard.reset();
-  for (auto &s : m_shards)
-    if (s->thread.joinable())
-      s->thread.join();
+  for (auto &shard : m_shards)
+    shard->guard.reset();
+
+  for (auto &shard : m_shards)
+  {
+    if (shard->thread.joinable())
+      shard->thread.join();
+  }
 }
 
 // ---------------------------------------------------------------------------

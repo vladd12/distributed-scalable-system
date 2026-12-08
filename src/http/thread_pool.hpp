@@ -16,6 +16,9 @@ namespace http::details
 
 namespace asio = boost::asio;
 
+/// @brief Detects the default thread pool size that depends on the hardware.
+[[nodiscard]] std::size_t detect_shard_count() noexcept;
+
 /// @brief   Fixed-size pool of io_contexts, one per worker thread.
 /// @details The number of shards equals std::thread::hardware_concurrency()
 ///          (with a fallback of 4 if the platform reports 0). Each shard has
@@ -29,7 +32,9 @@ class thread_pool final
 {
 public:
   /// @brief Constructs the pool, auto-detecting the shard count.
-  thread_pool();
+  /// @param size Number of shards. Clamped to [1, max_thread_pool_size].
+  ///             Defaults to the auto-detected value; override only for tests.
+  thread_pool(std::size_t size = detect_shard_count());
   ~thread_pool();
 
   thread_pool(const thread_pool &) = delete;
@@ -59,6 +64,9 @@ private:
   mutable std::mutex m_ids_mutex;
   std::unordered_map<asio::io_context *, std::thread::id> m_thread_ids;
   std::atomic<bool> m_stopped { false };
+
+  /// @brief For integration testing purposes only.
+  friend struct thread_pool_test_access;
 };
 
 /// @brief   Returns the process-wide default pool.
