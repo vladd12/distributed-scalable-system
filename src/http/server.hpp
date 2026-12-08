@@ -1,6 +1,7 @@
 #pragma once
 
 #include <http/details/backoff.hpp>
+#include <http/details/server_session.hpp>
 #include <http/request.hpp>
 #include <http/response.hpp>
 //
@@ -71,9 +72,6 @@ public:
   [[nodiscard]] bool is_stopped() const;
 
 private:
-  class server_session;
-  using session_ptr = std::shared_ptr<server_session>;
-
   /// @brief   Accepts the next incoming connection and starts a server_session for it.
   /// @details Asynchronous accept loop: on success, creates a server_session with
   ///          the dispatching handler (see dispatch()) and starts reading from it,

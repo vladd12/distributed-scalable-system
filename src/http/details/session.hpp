@@ -9,7 +9,7 @@
 #include <memory>
 #include <string>
 
-namespace http
+namespace http::details
 {
 
 namespace asio = boost::asio;
@@ -276,4 +276,4 @@ private:
   }
 };
 
-} // namespace http
+} // namespace http::details

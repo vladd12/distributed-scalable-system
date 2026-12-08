@@ -1,6 +1,6 @@
 #include "http/client.hpp"
 
-#include <http/session.hpp>
+#include <http/details/session.hpp>
 #include <utils/strings.hpp>
 
 namespace http
@@ -15,7 +15,7 @@ namespace http
 /// @details All HTTP state-machine logic lives in http::session. This class
 ///          only wires up: resolver, connect strategy (sync/async), the
 ///          request callback, and the three hooks.
-class client::client_session final : public session<client_session, response, request>
+class client::client_session final : public details::session<client_session, response, request>
 {
 private:
   tcp::resolver m_resolver;               ///< DNS resolver used for sync/async connect

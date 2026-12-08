@@ -10,8 +10,8 @@
 
 namespace http
 {
-
 namespace asio = boost::asio;
+using tcp = asio::ip::tcp;
 
 /// @brief   Callback invoked when a request completes.
 /// @details `ec` is non-zero on failure (connection closed, timeout, parse error);

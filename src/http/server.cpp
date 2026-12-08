@@ -1,7 +1,6 @@
 #include "http/server.hpp"
 
 #include <core/errors.hpp>
-#include <http/session.hpp>
 #include <utils/strings.hpp>
 
 namespace
@@ -36,120 +35,6 @@ bool is_resource_exhaustion(const boost::system::error_code &ec) noexcept
 
 namespace http
 {
-
-// ---------------------------------------------------------------------------
-// http::server::server_session
-// ---------------------------------------------------------------------------
-
-/// @brief   One-shot HTTP server session: accepts a socket, reads a request,
-///          dispatches it via the route handler, writes the response, then either
-///          loops (keep-alive) or shuts down (Connection: close).
-/// @details All HTTP state-machine logic lives in http::session. This class
-///          only wires up: the request handler and the three hooks.
-class server::server_session final : public session<server_session, request, response>
-{
-public:
-  using shutdown_handler = std::function<void(const session_ptr &)>;
-
-private:
-  request_handler m_req_handler;  ///< User-provided request dispatcher
-  shutdown_handler m_on_shutdown; ///< Shutdown callback.
-
-  /// @brief   Private ctor of the server session object.
-  /// @details Use create() for server session object creation.
-  server_session(tcp::socket socket, request_handler req_handler, shutdown_handler on_shutdown, http_configuration cfg)
-      : session(std::move(socket), std::move(cfg))
-      , m_req_handler(std::move(req_handler))
-      , m_on_shutdown(std::move(on_shutdown))
-  {
-  }
-
-public:
-  /// @brief Factory: wraps an accepted socket in a server_session.
-  /// @param socket  Socket returned by acceptor (moved in).
-  /// @param handler Request handler to dispatch to.
-  /// @param cfg     Session configuration.
-  [[nodiscard]] static pointer create(
-      tcp::socket socket, request_handler req_handler, shutdown_handler on_shutdown, http_configuration cfg)
-  {
-    return std::shared_ptr<server_session>(
-        new server_session(std::move(socket), std::move(req_handler), std::move(on_shutdown), std::move(cfg)));
-  }
-
-  /// @brief Entry point: starts the first read cycle.
-  void start()
-  {
-    do_read();
-  }
-
-  // --- hooks from http::session ---
-
-  /// @brief   Hook: a full request has been parsed. Dispatches it and writes the response.
-  /// @details Keep-alive defaults to the protocol version (true for HTTP/1.1,
-  ///          false otherwise) and is overridden by the incoming Connection
-  ///          header if present. Catches handler exceptions into 500 responses
-  ///          (which force close) and echoes the effective Connection decision
-  ///          in the response.
-  void on_message_parsed(read_t req)
-  {
-    m_keep_alive = (req.line.version == http_version);
-    auto it = req.headers.find("Connection");
-    if (it != req.headers.end())
-      m_keep_alive = utils::to_lower(it->second) != "close";
-
-    write_t resp;
-    try
-    {
-      resp = m_req_handler(req);
-    } catch (const std::exception &ex)
-    {
-      resp = response::text(status_code::INTERNAL_SERVER_ERROR, std::string(ex.what()));
-      m_keep_alive = false;
-    }
-
-    resp.headers["Connection"] = m_keep_alive ? "keep-alive" : "close";
-    do_write(resp);
-  }
-
-  /// @brief Hook: response was fully written. Either loop back to read or close.
-  void on_write_complete()
-  {
-    if (m_keep_alive)
-      do_read();
-    else
-      shutdown();
-  }
-
-  /// @brief Hook: any failure. Shuts the socket down (server side has nothing to report).
-  void on_error(boost::system::error_code)
-  {
-    shutdown();
-  }
-
-  /// @brief   Hook: protocol-level violation detected by the base state machine
-  ///          (malformed request, oversized headers/body, invalid framing).
-  /// @details Sends the corresponding generic HTTP error response (status reason
-  ///          phrase, no diagnostic details - those would leak parser internals
-  ///          to the peer) and forces connection close. @p what is a diagnostic
-  ///          message intended for logging only.
-  void on_protocol_error(status_code code, std::string_view what)
-  {
-    // TODO: log at warn/error level with `what` and peer endpoint.
-    (void)what;
-
-    m_keep_alive = false;
-    auto resp = response::text(code, std::string(status_text_for(code)));
-    resp.headers["Connection"] = "close";
-    do_write(resp);
-  }
-
-  /// @brief Called exactly once by base shutdown().
-  void on_shutdown()
-  {
-    if (m_on_shutdown)
-      m_on_shutdown(shared_from_this());
-  }
-};
 
 // ---------------------------------------------------------------------------
 // http::server
@@ -292,7 +177,7 @@ void server::do_accept()
 
       auto req_handler = [this](const request &req) { return dispatch(req); };
       auto shutdown_handler = [this](const session_ptr &s) { untrack_session(s); };
-      auto session = server_session::create(std::move(socket), req_handler, shutdown_handler, m_cfg);
+      auto session = details::server_session::create(std::move(socket), req_handler, shutdown_handler, m_cfg);
 
       if (!track_session(session))
       {
