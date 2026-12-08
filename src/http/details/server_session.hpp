@@ -83,5 +83,5 @@ public:
 
 namespace http
 {
-using session_ptr = details::server_session::pointer;
+using server_session_ptr = details::server_session::pointer;
 } // namespace http

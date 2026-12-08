@@ -93,7 +93,7 @@ void server::stop()
       (void)m_waiter->cancel(ignored);
 
     // 3) Shut down every live session.
-    std::unordered_set<session_ptr> to_stop;
+    std::unordered_set<server_session_ptr> to_stop;
     {
       std::lock_guard<std::mutex> lock(m_sessions_mutex);
       to_stop = std::move(m_active_sessions);
@@ -116,7 +116,7 @@ bool server::is_stopped() const
   return m_stopped;
 }
 
-bool server::track_session(const session_ptr &session)
+bool server::track_session(const server_session_ptr &session)
 {
   std::lock_guard<std::mutex> lock(m_sessions_mutex);
   if (m_stopped)
@@ -125,7 +125,7 @@ bool server::track_session(const session_ptr &session)
   return true;
 }
 
-void server::untrack_session(const session_ptr &session)
+void server::untrack_session(const server_session_ptr &session)
 {
   std::lock_guard<std::mutex> lock(m_sessions_mutex);
   m_active_sessions.erase(session);
@@ -176,7 +176,7 @@ void server::do_accept()
       }
 
       auto req_handler = [this](const request &req) { return dispatch(req); };
-      auto shutdown_handler = [this](const session_ptr &s) { untrack_session(s); };
+      auto shutdown_handler = [this](const server_session_ptr &s) { untrack_session(s); };
       auto session = details::server_session::create(std::move(socket), req_handler, shutdown_handler, m_cfg);
 
       if (!track_session(session))

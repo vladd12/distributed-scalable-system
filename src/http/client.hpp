@@ -1,27 +1,9 @@
 #pragma once
 
-#include <http/request.hpp>
-#include <http/response.hpp>
-//
-#include <boost/asio.hpp>
-//
-#include <functional>
-#include <memory>
+#include <http/details/client_session.hpp>
 
 namespace http
 {
-namespace asio = boost::asio;
-using tcp = asio::ip::tcp;
-
-/// @brief   Callback invoked when a request completes.
-/// @details `ec` is non-zero on failure (connection closed, timeout, parse error);
-///          `response` is only meaningful when `ec == 0`. Invoked exactly once per request.
-using response_callback = std::function<void(boost::system::error_code, const response &)>;
-
-/// @brief Callback invoked when an async connect attempt completes.
-/// @details `ec` is non-zero on DNS or TCP failure.
-using on_connect_callback = std::function<void(boost::system::error_code)>;
-
 /// @brief   Minimalistic HTTP/1.1 client built on boost::asio.
 /// @details Owns a single client_session; one TCP connection; one request in
 ///          flight at a time (a second call overwrites the pending callback).
@@ -32,20 +14,10 @@ using on_connect_callback = std::function<void(boost::system::error_code)>;
 class client final : public std::enable_shared_from_this<client>
 {
 private:
-  class client_session;
-  using client_session_ptr = std::shared_ptr<client_session>;
-
   std::string m_host;
   client_session_ptr m_session;
 
 public:
-  /// @brief Client connection strategy.
-  enum class connect_type
-  {
-    sync = 0, ///< Constructor blocks; throws core::http_error on failure.
-    async     ///< on_connected(handler) drives connect; requires running io_context.
-  };
-
   /// @brief  Constructs the client.
   /// @param  ctx       io_context that drives async operations.
   /// @param  host      Remote host (kept for Host header; used for connect).
@@ -54,7 +26,7 @@ public:
   /// @throws core::http_error if conn_type == sync and connect fails.
   /// @throws std::bad_alloc / boost errors possibly propagated from asio on async.
   explicit client(asio::io_context &ctx, const std::string &host, const std::uint16_t port,
-      const connect_type conn_type = connect_type::sync, http_configuration cfg = {});
+      const client_conn_type conn_type = client_conn_type::sync, http_configuration cfg = {});
 
   // To avoid copy client objects.
   client(const client &) = delete;

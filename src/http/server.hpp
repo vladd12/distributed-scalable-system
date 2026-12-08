@@ -94,12 +94,12 @@ private:
   /// @brief  Registers a session for lifecycle tracking.
   /// @return true if the session was registered; false if the server is
   ///         stopping (caller must discard the session).
-  bool track_session(const session_ptr &session);
+  bool track_session(const server_session_ptr &session);
 
   /// @brief   Removes a session from the active set, called from the session's shutdown path.
   /// @details Invoked exactly once per tracked session (via the base
   ///          `session::shutdown()` hook). Erasing an already-removed session is a no-op.
-  void untrack_session(const session_ptr &session);
+  void untrack_session(const server_session_ptr &session);
 
   /// @brief   Key for exact-match routing: (method, path).
   /// @details `path` is compared verbatim (no normalization — send "/Health" and
@@ -123,7 +123,7 @@ private:
   request_handler m_default_handler;                                       ///< Fallback if no route matches.
   http_configuration m_cfg;                                                ///< HTTP configuration for server sessions.
   mutable std::mutex m_sessions_mutex;                                     ///< Guards m_active_sessions and m_stopped.
-  std::unordered_set<session_ptr> m_active_sessions;                       ///< Live sessions.
+  std::unordered_set<server_session_ptr> m_active_sessions;                       ///< Live sessions.
   bool m_stopped;                                                          ///< True after stop().
   std::shared_ptr<details::exponential_backoff_waiter<asio::chrono::microseconds>> m_waiter; ///< Backoff async waiter.
 };
