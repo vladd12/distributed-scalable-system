@@ -1,7 +1,7 @@
 #include <boost/asio/post.hpp>
 //
 #include <gtest/gtest.h>
-#include <http/thread_pool.hpp>
+#include <http/details/thread_pool.hpp>
 //
 #include <atomic>
 #include <chrono>

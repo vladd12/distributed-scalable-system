@@ -2,7 +2,7 @@
 //
 #include <core/errors.hpp>
 #include <gtest/gtest.h>
-#include <http/backoff.hpp>
+#include <http/details/backoff.hpp>
 //
 #include <chrono>
 #include <cstdint>

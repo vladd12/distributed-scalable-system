@@ -1,6 +1,6 @@
 #pragma once
 
-#include <http/backoff.hpp>
+#include <http/details/backoff.hpp>
 #include <http/request.hpp>
 #include <http/response.hpp>
 //

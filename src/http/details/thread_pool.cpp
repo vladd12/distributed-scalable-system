@@ -1,4 +1,4 @@
-#include "http/thread_pool.hpp"
+#include "http/details/thread_pool.hpp"
 
 #include <algorithm> // std::clamp
 
