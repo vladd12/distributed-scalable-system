@@ -168,6 +168,7 @@ public:
 
   inline void stop()
   {
+    m_server.reset();
     m_ctx.stop();
     if (m_thread.joinable())
       m_thread.join();
