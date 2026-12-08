@@ -52,7 +52,6 @@ TEST(http_server_shutdown_test, active_sessions_drops_to_zero)
       http::method::GET, "/ping", [](const auto &) { return http::response::text(http::status_code::OK, "pong"); });
   srv.start();
 
-  // Keep-alive client: session stays open between requests.
   asio::io_context cli_ctx;
   http::client cli(cli_ctx, "127.0.0.1", srv.port());
 
@@ -64,18 +63,26 @@ TEST(http_server_shutdown_test, active_sessions_drops_to_zero)
   cli_ctx.run();
   ASSERT_EQ(completed.load(), 1);
 
-  // Give server io_context a moment to register the session.
   std::this_thread::sleep_for(std::chrono::milliseconds(10));
   EXPECT_GE(srv.get().active_sessions(), 1u);
 
+  // Initiate shutdown: closes acceptor + all sessions on the io_context thread.
   srv.get().stop();
 
-  // Close client side so the server session can be cleaned up.
+  // Client side teardown. Not strictly needed, but keeps the sequence symmetric.
   cli.close();
   cli_ctx.run();
-  srv.stop();
+
+  // Give the io_context a moment to actually process initiate_shutdown() and
+  // drop the session from m_sessions. With the running context this is fast,
+  // but it's a cross-thread operation, so poll instead of fixed sleep.
+  for (int i = 0; i < 200 && srv.get().active_sessions() != 0; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
 
   EXPECT_EQ(srv.get().active_sessions(), 0u);
+
+  // Just destroy the fixture — no assertions after this point.
+  srv.stop();
 }
 
 TEST(http_server_shutdown_test, stop_is_idempotent)

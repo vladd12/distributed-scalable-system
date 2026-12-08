@@ -53,8 +53,12 @@ std::size_t server_state::route_key_hash::operator()(const route_key &key) const
 
 void server_state::do_accept()
 {
-  auto self = shared_from_this();
-  m_acceptor.async_accept([self](boost::system::error_code ec, tcp::socket socket) {
+  auto self_weak = weak_from_this();
+  m_acceptor.async_accept([self_weak](boost::system::error_code ec, tcp::socket socket) {
+    auto self = self_weak.lock();
+    if (!self)
+      return; // state already destroyed — no-op, socket closed by framework
+
     if (ec == asio::error::operation_aborted)
       return;
 
@@ -94,14 +98,14 @@ void server_state::do_accept()
 
     // Session callbacks hold weak_ptr<state>: they will no-op if the server
     // has been destroyed by the time they fire.
-    auto req_handler = [w = std::weak_ptr<server_state>(self)](const request &req) -> response {
-      auto s = w.lock();
-      if (!s)
+    auto req_handler = [weak = std::weak_ptr<server_state>(self)](const request &req) -> response {
+      auto self = weak.lock();
+      if (!self)
         return response::text(status_code::INTERNAL_SERVER_ERROR, "server shutting down");
-      return s->dispatch(req);
+      return self->dispatch(req);
     };
-    auto shutdown_handler = [w = std::weak_ptr<server_state>(self)](const server_session_ptr &session) {
-      if (auto locked = w.lock())
+    auto shutdown_handler = [weak = std::weak_ptr<server_state>(self)](const server_session_ptr &session) {
+      if (auto locked = weak.lock())
         locked->untrack_session(session);
     };
 
@@ -129,12 +133,14 @@ void server_state::stop()
 {
   {
     std::lock_guard lock(m_mutex);
-    if (!m_stopped)
-      m_stopped = true;
-    else
+    if (m_stopped)
       return;
+    m_stopped = true;
   }
-  asio::post(m_ctx, [self = shared_from_this()]() { self->initiate_shutdown(); });
+  asio::post(m_ctx, [self_weak = weak_from_this()]() {
+    if (auto self = self_weak.lock())
+      self->initiate_shutdown();
+  });
 }
 
 std::size_t server_state::active_sessions() const
@@ -178,15 +184,16 @@ void server_state::initiate_shutdown()
   m_acceptor.close(ignored);
   (void)m_waiter->cancel(ignored);
 
-  std::unordered_set<server_session_ptr> to_stop;
+  std::unordered_set<server_session_ptr> sessions_to_stop;
   {
     std::lock_guard lock(m_mutex);
-    to_stop = std::move(m_sessions);
+    sessions_to_stop = std::move(m_sessions);
     m_sessions.clear();
     m_drain_done = true;
   }
-  for (auto &s : to_stop)
-    s->shutdown();
+
+  for (auto &session : sessions_to_stop)
+    session->shutdown();
   m_cv.notify_all();
 }
 

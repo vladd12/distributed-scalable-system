@@ -24,10 +24,24 @@ server::~server() noexcept
     state->m_stopped = true;
   }
 
+  // If the io_context is already stopped, posting is pointless: the handler
+  // would sit in the queue with a live shared_ptr<state>, outlive us, and be
+  // destroyed inside ~io_context — which then destroys acceptor/timer on a
+  // half-destroyed service (UB, SEH). Clean up synchronously instead.
+  if (state->m_ctx.stopped())
+  {
+    state->initiate_shutdown();
+    return;
+  }
+
   // Schedule cleanup on the io_context thread to avoid racing with in-flight
   // session handlers. If the ctx is not running, the post will never fire and
   // we fall through to the 5s timeout below.
-  asio::post(state->m_ctx, [state]() { state->initiate_shutdown(); });
+  // Normal path: weak_ptr so the lambda does NOT keep `state` alive.
+  asio::post(state->m_ctx, [weak_state = std::weak_ptr<details::server_state>(state)]() {
+    if (auto state = weak_state.lock())
+      state->initiate_shutdown();
+  });
 
   std::unique_lock lock(state->m_mutex);
   const bool drained = state->m_cv.wait_for(lock, std::chrono::seconds(5), [&] { return state->m_drain_done; });
